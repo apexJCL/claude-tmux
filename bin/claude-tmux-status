@@ -12,12 +12,14 @@
 #        2026-10-30, verified Ultra accounts have only the weekly limit.
 # Pane:  ~/.cache/claude-tmux/panes/<n> -- "<account> <claude pid>", for the pane %<n>
 # Session: ~/.cache/claude-tmux/sessions/<session id> -- "<account> <claude pid>"
+# Promo: ~/.cache/claude-tmux/promo[-<account>] -- "<written>", present while Claude
+#        Code has a rate-limit promo flag set for the account (see below)
 # Consumer: ~/.local/bin/tmux-claude-widget
 
 set -uo pipefail
 
 STATE_DIR=~/.cache/claude-tmux
-STATE=$STATE_DIR/quota
+STATE=$STATE_DIR/quota PROMO=$STATE_DIR/promo
 
 # Quotas are per-account, so each account (one CLAUDE_CONFIG_DIR each) reports to
 # its own file instead of clobbering another's reading. ~/.claude-<name> is <name>.
@@ -33,7 +35,7 @@ fi
 # The name ends up in a file name and a tmux option name.
 account=${account//[^A-Za-z0-9_-]/-}
 [ -n "$account" ] || account=personal
-[ "$account" = personal ] || STATE=$STATE_DIR/quota-$account
+[ "$account" = personal ] || { STATE=$STATE_DIR/quota-$account; PROMO=$STATE_DIR/promo-$account; }
 
 # Nearest ancestor named claude: the session this status line belongs to. npm
 # installs run as node, so fall back to the parent rather than guess further.
@@ -100,6 +102,24 @@ if ((used7 >= 0)); then
   printf '%s %s %s %s %s\n' "$used5" "$resets5" "$used7" "$resets7" "$(date +%s)" \
     > "$STATE.tmp" 2>/dev/null && mv -f "$STATE.tmp" "$STATE" 2>/dev/null
 fi
+
+# Extended limits. Claude Code caches its feature flags in .claude.json, and one named
+# like tengu_rate_limit_promo_notices is set while a usage promo runs. None of this is
+# documented, so only its presence counts: any flag whose name has both "rate_limit"
+# and "promo" and whose value isn't empty. What the promo is, /usage tells.
+# Read here, not in the widget, which only tests for the marker on each redraw. A file
+# that is missing or caught mid-write says nothing, so the marker stays as it was.
+promo=$(jq -r '
+  (.cachedFeatureFlags // .cachedGrowthBookFeatures // {}) | to_entries
+  | any(.[]; (.key | test("rate_limit") and test("promo"))
+             and (.value | . != null and . != false and . != "" and . != 0 and . != [] and . != {}))
+  ' "${cfg:-$HOME}/.claude.json" 2>/dev/null)
+case $promo in
+  true)
+    mkdir -p "$STATE_DIR" 2>/dev/null
+    date +%s > "$PROMO.tmp" 2>/dev/null && mv -f "$PROMO.tmp" "$PROMO" 2>/dev/null ;;
+  false) rm -f "$PROMO" ;;
+esac
 
 # 58436 -> 58k, 1240000 -> 1.2M
 human() {

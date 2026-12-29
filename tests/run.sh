@@ -116,6 +116,28 @@ echo "work $dead" > "$HOME/$SESSIONS/abc"; echo "work $$" > "$HOME/$SESSIONS/def
 CLAUDE_CONFIG_DIR= report >/dev/null
 [ ! -e "$HOME/$SESSIONS/abc" ] && [ -e "$HOME/$SESSIONS/def" ]; check "reporting: dead session pruned" $?
 
+# Promo marker, from the feature flags Claude Code caches in .claude.json.
+flags() { mkdir -p "$1"; echo "{\"cachedGrowthBookFeatures\":$2}" > "$1/.claude.json"; }
+NOTICE='{"tengu_rate_limit_promo_notices":[{"bar":"seven_day","text":"any wording"}]}'
+MARK=.cache/claude-tmux/promo
+fresh_home; flags "$HOME" "$NOTICE"
+(unset CLAUDE_CONFIG_DIR; report >/dev/null)
+[ "$(cat "$HOME/$MARK" 2>/dev/null)" = "$NOW" ] && [ ! -e "$HOME/$MARK.tmp" ]; check "reporting: promo flag leaves a marker" $?
+CLAUDE_CONFIG_DIR=$HOME/.claude-work report >/dev/null
+[ ! -e "$HOME/$MARK-work" ]; check "reporting: promo is per account" $?
+flags "$HOME/.claude-work" '{"tengu_new_rate_limit_promo":true}'
+CLAUDE_CONFIG_DIR=$HOME/.claude-work report >/dev/null
+[ -s "$HOME/$MARK-work" ]; check "reporting: renamed promo flag, other account" $?
+echo '{"cachedFeat' > "$HOME/.claude.json"; CLAUDE_CONFIG_DIR= report >/dev/null
+[ -s "$HOME/$MARK" ]; check "reporting: unreadable flags keep the marker" $?
+rm "$HOME/.claude.json"; CLAUDE_CONFIG_DIR= report >/dev/null
+[ -s "$HOME/$MARK" ]; check "reporting: missing flags file keeps the marker" $?
+for off in '{}' '{"tengu_rate_limit_promo_notices":[]}' '{"tengu_rate_limit_promo_notices":false}' \
+  '{"tengu_penguin_mode_promo":{"discountPercent":0}}' '{"tengu_rate_limit_options":true}'; do
+  echo "$NOW" > "$HOME/$MARK"; flags "$HOME" "$off"; CLAUDE_CONFIG_DIR= report >/dev/null
+  [ ! -e "$HOME/$MARK" ]; check "reporting: no promo in $off" $?
+done
+
 # ── quota-badge ────────────────────────────────────────────────────────────
 fresh_home
 [ -z "$(widget session)" ]; check "badge: no state prints nothing" $?
@@ -209,6 +231,29 @@ out=$(widget session '#80FFEA' %4 personal '')
 [[ $out == '#[fg=#3C2300,bg=#80FFEA]'* ]]; check "badge: inverted separator matches first run" $?
 qwork "95 $((NOW + 100)) 50 $((NOW + 100)) $NOW"
 [[ $(widget session '#80FFEA' %4 personal '') == *'#[fg=#E8553A,bg=#3A150E]'* ]]; check "badge: alarm inverted" $?
+
+# Promo icon.
+UP=$'\U000F013F'
+fresh_home; state "50 $((NOW + 100)) 41 $((NOW + 100)) $NOW"
+session0=$(widget session) week0=$(widget week | plain)
+echo "$NOW" > "$HOME/$MARK"
+[ "$(widget week | plain)" = "$week0$UP " ]; check "badge: promo icon after the date" $?
+[ "$(widget session)" = "$session0" ]; check "badge: promo leaves session alone" $?
+state "-1 0 26 $((NOW + 3600)) $NOW"
+[ "$(widget week | plain)" = "$SEP $LOGO     26%     $UP " ]; check "badge: promo icon, no 5h window, same width" $?
+[[ $(widget session) != *"$UP"* ]]; check "badge: promo leaves session alone, no 5h window" $?
+state "-1 0 100 $((NOW + 3600)) $NOW"
+[[ $(widget week | plain) == *" 100% "*" $UP " ]]; check "badge: promo icon at 100%" $?
+echo $((NOW - 86401)) > "$HOME/$MARK"
+[[ $(widget week) != *"$UP"* ]]; check "badge: stale promo marker ignored" $?
+echo junk > "$HOME/$MARK"
+[[ $(widget week) != *"$UP"* ]]; check "badge: malformed promo marker ignored" $?
+echo "$NOW" > "$HOME/$MARK"
+qwork "50 $((NOW + 100)) 50 $((NOW + 100)) $NOW"; pane 4 "work $$"
+[[ $(widget week '#80FFEA' %4 personal '') != *"$UP"* ]]; check "badge: another account's promo doesn't show" $?
+echo "$NOW" > "$HOME/$MARK-work"
+[[ $(widget week '#80FFEA' %4 personal '') == *"#[fg=#F08C00,bg=#0B0D0F]"*"$UP #[norange default]" ]]; check "badge: promo icon inverted" $?
+rm "$HOME/$MARK" "$HOME/$MARK-work"
 
 # Account appearance, read from a (private) tmux server.
 tmux -f /dev/null new-session -d

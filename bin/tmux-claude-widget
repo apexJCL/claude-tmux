@@ -22,6 +22,10 @@
 #   @claude-quota-scheme-<account>  orange|yellow|green|cyan|pink or "#base,#fill"
 #   @claude-quota-icon-<account>    glyph replacing the logo
 #
+# While Claude Code flags a rate-limit promo for the account (the promo[-<account>]
+# marker claude-tmux-status leaves), `week` ends in a double chevron: limits are
+# raised. /usage has the details.
+#
 # Otherwise session-agnostic by design -- it reads the shared state files that
 # Claude sessions write (see ~/.local/bin/claude-tmux-status), so it survives
 # sessions ending, panes closing and tmux restarts, and prints nothing at all when
@@ -48,6 +52,7 @@ ALARM_BASE='#FF9580'; ALARM_FILL='#E8553A'
 
 # Generic AI sparkle (nf-md-creation), not nf-cod-claude: the latter needs Nerd
 # Fonts 3.5+, and Blink's font gallery still ships 3.4.
+RAISED=$'\U000F013F'   # nf-md-chevron_double_up
 LOGO='󰙴' CLOCK='󰥔' CALENDAR='󰃭' SEP=''
 
 case $variant in
@@ -202,6 +207,18 @@ elif [ -n "$no5h" ]; then
   while ((${#label} < start)); do label+=' '; done
   label+=$pct
   while ((${#label} < full)); do label+=' '; done
+fi
+
+# A marker nobody has refreshed for a day no longer counts.
+if [ "$variant" = week ]; then
+  promo= f=$DIR/promo
+  [ "$account" = personal ] || f=$DIR/promo-$account
+  [ -e "$f" ] && read -r promo 2>/dev/null < "$f"
+  if [[ $promo =~ ^[0-9]+$ ]] && ((now - promo <= 86400)); then
+    # The centred layout has padding to spare at its right edge; the dated one grows.
+    [ -n "$no5h" ] && label=${label%??}
+    label+="$RAISED "
+  fi
 fi
 width=${#label}
 # Round to the nearest whole cell.

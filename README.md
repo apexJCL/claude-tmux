@@ -12,7 +12,12 @@ A tmux status badge for Claude Code subscription quota: one badge for the 5-hour
 - **Alarm**: at `≥ 90%` (session) or `≥ 80%` (week) the badge turns red, whatever the scheme.
 - **Rolled over**: a window whose reset time has passed since the last report reads `0%`, with `--:--` / `--/--` until a session reports the next reset.
 - **Weekly only**: accounts without a 5-hour window (verified Ultra) gauge the week on both badges: the session badge spells out the reset date and time, the week badge centres its percentage.
+- **Extended limits**: while Claude Code flags a rate-limit promo for the account, the week badge ends in a double chevron (U+F013F). `/usage` says what the promo is.
 - **Nothing reported**: no badge at all.
+
+![The promo icon in every scheme, pinned and detected](docs/img/promo.png)
+
+The icon relies on an undocumented feature flag that Claude Code caches in `.claude.json`. If Anthropic renames it, the badge just looks normal. After a promo ends, the icon goes once Claude Code has refreshed its flags and a status line has run, or a day after the last report.
 
 ## How it works
 

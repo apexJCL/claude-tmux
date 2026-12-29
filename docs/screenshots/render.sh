@@ -11,6 +11,7 @@ OUT=$ROOT/docs/img
 CHROME=${CHROME:-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"}
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 
+REAL_HOME=$HOME   # Chrome exits at once under a made-up one
 export HOME=$WORK/home TZ=UTC LC_ALL=en_US.UTF-8 FAKE_NOW=1800000000   # Fri 2027-01-15 08:00 UTC
 NOW=$FAKE_NOW
 D=$HOME/.cache/claude-tmux
@@ -53,12 +54,13 @@ w() {
     "$ROOT/bin/tmux-claude-widget" "$1" "${4:-default}" '' "$2" off
   fi
 }
+promo() { local f=$D/promo; [ "$1" = personal ] || f=$D/promo-$1; echo "$NOW" > "$f"; }
 pair() { printf '%s\t%s' "$(w session "$@")" "$(w week "$@")"; }
 row() { local cap=$1; shift; printf 'row\t%s\t%s\n' "$cap" "$(pair "$@")"; }
 
 shoot() {  # shoot <name>, spec on stdin
   python3 "$HERE/tmux2html.py" > "$WORK/$1.html"
-  "$CHROME" --headless=new --disable-gpu --hide-scrollbars --user-data-dir="$WORK/chrome" --force-device-scale-factor=2 \
+  HOME=$REAL_HOME "$CHROME" --headless=new --disable-gpu --hide-scrollbars --user-data-dir="$WORK/chrome" --force-device-scale-factor=2 \
     --window-size=1700,1000 --screenshot="$WORK/$1.png" "file://$WORK/$1.html" 2>/dev/null
   magick "$WORK/$1.png" -trim +repage -bordercolor '#1E1F29' -border 32 "$OUT/$1.png"
   echo "$OUT/$1.png"
@@ -110,6 +112,16 @@ done
   printf 'title\tAlarm, detected\n'
   printf 'row\t%s\t%s\n' "alarm" "$(pair alarm inverted)"
 } | shoot accounts
+
+# ── Promo: the icon while Claude Code flags extended limits ─────────────
+for a in orange yellow green cyan pink custom alarm ultra; do promo "$a"; done
+{
+  printf 'title\tRate-limit promo running: pinned | detected (inverted)\n'
+  for a in orange yellow green cyan pink custom alarm; do
+    printf 'row\t%s\t%s\t%s\n' "$a" "$(pair "$a")" "$(pair "$a" inverted)"
+  done
+  printf 'row\t%s\t%s\t%s\n' "weekly only" "$(pair ultra)" "$(pair ultra inverted)"
+} | shoot promo
 
 # ── The prefix + Q menu (mock-up) and Claude Code's own status line ────────
 payload=$(jq -nc --arg d "$HOME/code/homelab" '{model:{display_name:"Opus"},workspace:{current_dir:$d},
